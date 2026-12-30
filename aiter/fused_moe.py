@@ -137,6 +137,7 @@ from aiter.moev2.segments.flydsl import (  # noqa: F401
     _stage2_scratch,
     _stage2_uses_fp8_route_output,
     _validate_flydsl_route_output_nbytes,
+    flydsl_row_exceeds_route_output,
     stage2_uses_route_reduce,
 )
 from aiter.moev2.segments.mxmoe import (  # noqa: F401
@@ -5168,6 +5169,15 @@ def get_2stage_cfgs(
             logger.warning(
                 f"[fused_moe] discarding FlyDSL tuned config for unsupported "
                 f"activation {activation}; using default heuristics"
+            )
+        elif kn2.startswith("flydsl_") and flydsl_row_exceeds_route_output(
+            kn2, token, topk, model_dim, dtype.itemsize
+        ):
+            cfg = None
+            logger.warning(
+                f"[fused_moe] discarding FlyDSL tuned config for {keys}: its "
+                "stage 2 reduce output exceeds the 32-bit buffer-addressing "
+                "limit; using default heuristics"
             )
         elif kn1.startswith("flydsl_moe1_abf16_") and (
             gate_mode == GateMode.INTERLEAVE

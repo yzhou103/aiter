@@ -66,6 +66,7 @@ from .flydsl import (
     _needs_swiglu_bias_support,
     _opus_a8w4_stage1_layout_mismatch,
     _stage1_inter_dim_pad,
+    flydsl_row_exceeds_route_output,
 )
 from .mxmoe import (
     _is_inline_sort_cfg,
@@ -302,6 +303,18 @@ def _legacy_row_rejection(p, row) -> RowRejection | None:
         return RowRejection(
             f"[fused_moe] discarding FlyDSL tuned config for unsupported "
             f"activation {activation}; using default heuristics"
+        )
+    if kn2.startswith("flydsl_") and flydsl_row_exceeds_route_output(
+        kn2,
+        p.shape.m,
+        p.shape.topk,
+        p.shape.model_dim,
+        p.out_dtype.itemsize,
+    ):
+        return RowRejection(
+            f"[fused_moe] discarding FlyDSL tuned config for {p.log_keys()}: its "
+            "stage 2 reduce output exceeds the 32-bit buffer-addressing limit; "
+            "using default heuristics"
         )
     # Bias and gate/up layout are absent from the row key. A16W4 stage 1
     # reads separated weights, and only SwiGLU forwards the bias.

@@ -259,6 +259,30 @@ def _validate_flydsl_route_output_nbytes(route_output_nbytes: int) -> None:
         )
 
 
+def flydsl_row_exceeds_route_output(
+    kernel_name2: str,
+    token_num: int,
+    topk: int,
+    model_dim: int,
+    output_element_size: int,
+) -> bool:
+    """Whether a tuned FlyDSL stage 2 `kernel_name2` would allocate a route-reduce
+    output above the 32-bit buffer-addressing limit for this call, the case
+    `_validate_flydsl_route_output_nbytes` raises on. False for a name that is not a
+    FlyDSL stage 2 or does not reduce through that output."""
+    if _get_flydsl_moe_kernels().get_flydsl_kernel_params(kernel_name2) is None:
+        return False
+    stage2 = functools.partial(_flydsl_stage2_wrapper, kernelName=kernel_name2)
+    if not _stage2_runtime_uses_route_reduce(stage2, token_num, model_dim):
+        return False
+    return (
+        _flydsl_route_output_nbytes(
+            stage2, token_num, topk, model_dim, output_element_size
+        )
+        > FHMOE_BUFFER_MAX_BYTES
+    )
+
+
 def _normalize_bias_for_kernel(
     bias: torch.Tensor | None,
 ) -> torch.Tensor | None:
